@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maksar</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232b302e'/%3E%3Cpath d='M9 7v18M16 7v18M23 7v18' stroke='%237b8682' stroke-width='2.5' stroke-linecap='round'/%3E%3Cpath d='M6 19h6M13 11h6M20 16h6' stroke='%235fbcc1' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="shell">
+    <div class="top">
+      <section class="files" aria-label="Profiles">
+        <div class="bar"><div class="tab-list" id="file-tabs" role="tablist" aria-label="Files"></div></div>
+        <button class="folder" id="folder" title="Open the folder"></button>
+        <div class="file-page" id="files"></div>
+      </section>
+      <div class="picture"><svg id="device" viewBox="0 0 681.73 422.23" role="group" aria-label="Mixer"></svg></div>
+    </div>
+
+    <main class="tabs">
+      <div class="bar"><div class="tab-list" id="tabs" role="tablist" aria-label="Settings"></div></div>
+      <div class="page" id="page" role="tabpanel"></div>
+    </main>
+
+    <footer>
+      <i id="light"></i><span id="connected"></span><span class="muted" id="delay"></span>
+      <span class="profile" id="profile"></span>
+      <button id="save">Save</button>
+    </footer>
+  </div>
+
+  <dialog id="dialog">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-text"></p>
+      <input type="text" id="dialog-name" maxlength="40" placeholder="Name" aria-label="Name">
+      <div class="dialog-buttons"><button value="ok" id="dialog-ok">OK</button><button value="cancel" formnovalidate>Cancel</button></div>
+    </form>
+  </dialog>
+  <p class="message" id="message" role="status" hidden></p>
+  <input type="file" id="file" accept=".wav,.mp3,.ogg,.flac" hidden>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

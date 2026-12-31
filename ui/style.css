@@ -1,0 +1,1185 @@
+/* The look is the one of our GoXLR app, which is based on the interface of the GoXLR Utility (MIT, see NOTICE.md) */
+:root {
+  color-scheme: dark;
+
+  /* Every size is a multiple of this, so all of it grows and shrinks with the window. It's designed for 1440x900. */
+  font-size: clamp(12px, min(100vw / 90, 100vh / 56.25), 32px);
+
+  --bg: #222624;
+  --panel: #2b302e;
+  --card: #363c39;
+  --raised: #3d4441;
+  --hover: #4a524f;
+  --hover-2: #707b77;
+  --well: #1a1d1c;
+  --line: rgb(255 255 255 / 0.09);
+  --scroll: #5b6562;
+  --selected: #3b423f;
+  --text: #f2f5f4;
+  --text-2: #d0d7d4;
+  --muted: #a9b3af;
+  --accent: #5fbcc1;
+  --on-accent: #0c1f20;
+  --good: #63d297;
+  --bad: #ff8279;
+  --radius: 0.375rem;
+  --radius-l: 0.625rem;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --widget: 21.5rem;
+  --track: 0.07em;
+
+  /* The lights of the mixer */
+  --light: #2fd3dc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 0.875rem/1.35 Bahnschrift, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+h2, h3, p {
+  margin: 0;
+  font-size: inherit;
+}
+
+button, input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  transition: background-color 220ms, color 220ms;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::-webkit-scrollbar {
+  width: 0.625rem;
+  height: 0.625rem;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 0.125rem solid transparent;
+  border-radius: 0.375rem;
+  background: var(--scroll) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--hover-2);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.icon {
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ The three parts of the window */
+.shell {
+  display: grid;
+  grid-template-rows: minmax(12rem, 1fr) 31.25rem 2.75rem;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+
+.top {
+  display: grid;
+  grid-template-columns: minmax(20rem, 38%) minmax(0, 1fr);
+  min-height: 0;
+  padding: 1rem 1rem 0.25rem;
+}
+
+.files {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.bar {
+  padding: 0.5rem 1rem 0;
+  box-shadow: inset 0 -1px var(--accent);
+}
+
+.files .bar {
+  --tab: var(--panel);
+  padding: 0 3.25rem 0 0;
+}
+
+.tab-list {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  height: 2.75rem;
+}
+
+.tab-list button {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+
+.tab-list button:hover, .tab-list [aria-selected=true] {
+  color: var(--text);
+}
+
+.tab-list button:focus-visible {
+  outline-offset: -4px;
+}
+
+/* What marks the selected one, it moves from one to the next */
+.glide {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--radius);
+  background: var(--selected);
+  pointer-events: none;
+  transition: translate 380ms var(--ease), width 380ms var(--ease), height 380ms var(--ease);
+}
+
+/* It covers the line, which makes the tab and the page a single shape */
+.tab-list > .glide {
+  border: 1px solid var(--accent);
+  border-bottom: 0;
+  border-radius: var(--radius-l) var(--radius-l) 0 0;
+  background: var(--tab, var(--bg));
+}
+
+.folder {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.5rem;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.folder:hover {
+  background: var(--card);
+  color: var(--text);
+}
+
+.file-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 0.5rem;
+}
+
+.file-list {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  margin-inline: 0.75rem;
+  overflow-y: auto;
+}
+
+.file-list:last-child {
+  margin-bottom: 0.75rem;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  text-align: start;
+}
+
+.file:hover {
+  background: rgb(255 255 255 / 0.05);
+}
+
+.file.on {
+  background: var(--selected);
+}
+
+.file .icon {
+  flex: none;
+  width: 1.25rem;
+  color: var(--accent);
+}
+
+.file:not(.on) .icon {
+  visibility: hidden;
+}
+
+.file span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.empty {
+  padding: 0.75rem;
+  color: var(--muted);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.actions button {
+  height: 2.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text-2);
+}
+
+.actions button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.actions button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------ The mixer */
+.picture {
+  min-height: 0;
+  padding: 0 1.5rem 0.75rem;
+  background: radial-gradient(closest-side, #363d3a, #2a2f2d 55%, var(--bg)) no-repeat;
+}
+
+#device {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 1.25rem 1.5rem rgb(0 0 0 / 0.55));
+  font-weight: 500;
+}
+
+#device text {
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+#device .print {
+  fill: #7b7b7b;
+  font-size: 9px;
+}
+
+#device .edge {
+  fill: #565656;
+}
+
+#device .well {
+  fill: #060707;
+}
+
+/* A button is black and has a border which is lit a bit, until it's switched on */
+#device .press {
+  cursor: pointer;
+  outline: none;
+}
+
+#device .press .shape {
+  fill: #070909;
+  stroke: color-mix(in srgb, var(--light) 45%, #000);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition: fill 160ms, stroke 160ms;
+}
+
+#device .press .label {
+  fill: color-mix(in srgb, var(--light) 80%, #000);
+  font-size: 10px;
+  transition: fill 160ms;
+}
+
+#device .press path.label {
+  fill: none;
+  stroke: color-mix(in srgb, var(--light) 80%, #000);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#device .press:hover .shape {
+  fill: color-mix(in srgb, var(--light) 16%, #070909);
+  stroke: var(--light);
+}
+
+#device .press.on .shape {
+  fill: var(--light);
+  stroke: var(--light);
+}
+
+#device .press.on .label {
+  fill: #041012;
+}
+
+#device .press.on path.label {
+  fill: none;
+  stroke: #041012;
+}
+
+#device .press.empty .shape {
+  stroke: #3a3f3d;
+}
+
+#device .press.empty .label {
+  fill: #7b7b7b;
+}
+
+#device :focus-visible .shape, #device :focus-visible .face {
+  stroke: #fff;
+}
+
+#device .screen {
+  fill: var(--light);
+}
+
+#device .screen-text {
+  fill: #041012;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+#device .screen-number {
+  fill: #041012;
+  font-size: 9px;
+}
+
+#device .muted .screen {
+  fill: color-mix(in srgb, var(--light) 35%, #000);
+}
+
+#device .led {
+  fill: #050606;
+}
+
+#device .led.set {
+  fill: color-mix(in srgb, var(--light) 32%, #000);
+}
+
+#device .led.loud {
+  fill: var(--light);
+}
+
+#device .slide, #device .turn {
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+
+#device .slide.held, #device .turn.held {
+  cursor: grabbing;
+}
+
+#device .cap {
+  transition: transform 380ms var(--ease);
+}
+
+#device .held .cap, #device .held .hand {
+  transition: none;
+}
+
+#device .hand {
+  transform-box: view-box;
+  transition: transform 320ms var(--ease);
+}
+
+#device .tick {
+  stroke: #050606;
+  stroke-width: 3;
+}
+
+#device .tick.lit {
+  stroke: var(--light);
+}
+
+#device .off .tick.lit {
+  stroke: color-mix(in srgb, var(--light) 40%, #000);
+}
+
+#device .area {
+  fill: rgb(255 255 255 / 0.1);
+  stroke: rgb(255 255 255 / 0.55);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ The pages */
+.tabs {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr);
+  align-content: safe center;
+  padding: 0.75rem 1rem;
+  overflow: auto;
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: max-content;
+  min-width: 100%;
+}
+
+.group {
+  display: flex;
+  flex: none;
+  border-radius: var(--radius-l);
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.group > div {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0.75rem 0.75rem;
+}
+
+.group header {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  height: 3rem;
+}
+
+.group header h2 {
+  grid-column: 2;
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.group header > :last-child:not(h2) {
+  grid-column: 3;
+  justify-self: end;
+}
+
+.content {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.expander {
+  width: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+.expander:hover {
+  background: var(--card);
+  color: var(--text);
+}
+
+/* A slider which stands upright, with its name above and its value below */
+.column {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+  width: var(--width, 5.5rem);
+  height: var(--widget);
+}
+
+.column > label, .list h3 {
+  height: 2.25rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 2.25rem;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.column.plain > label {
+  text-transform: none;
+}
+
+/* The place in it is animated by the browser, so it glides to a new value like the motorised faders do */
+@property --at {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.fader {
+  --knob: 1.125rem;
+  --groove: 0.3125rem;
+  --travel: (100% - var(--knob));
+  position: relative;
+  width: 1.75rem;
+  height: 15.25rem;
+  transition: --at 380ms var(--ease);
+}
+
+.fader.held {
+  transition: --at 60ms linear;
+}
+
+.fader::before, .fader i, .fader b {
+  content: "";
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  pointer-events: none;
+}
+
+.fader::before, .fader i {
+  width: var(--groove);
+  border-radius: var(--groove);
+}
+
+.fader::before {
+  inset-block: calc((var(--knob) - var(--groove)) / 2);
+  background: var(--well);
+}
+
+.fader i {
+  bottom: calc(min(var(--at), var(--zero)) * var(--travel) + (var(--knob) - var(--groove)) / 2);
+  height: calc((max(var(--at), var(--zero)) - min(var(--at), var(--zero))) * var(--travel) + var(--groove));
+  background: var(--accent);
+}
+
+.fader b {
+  bottom: calc(var(--at) * var(--travel));
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: 50%;
+  background: var(--accent);
+  transition: box-shadow 260ms var(--ease);
+}
+
+.fader:hover b {
+  box-shadow: 0 0 0 0.3125rem color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.fader.held b {
+  box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.fader:has(:focus-visible) b {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* How loud it is now, to the left of a slider which is about that */
+.fader u {
+  position: absolute;
+  inset-block: calc(var(--knob) / 2);
+  left: -0.375rem;
+  width: 0.25rem;
+  border-radius: 0.25rem;
+  background: linear-gradient(to top, var(--muted) calc(var(--level, 0) * 100%), var(--well) 0);
+}
+
+.fader.open u {
+  background: linear-gradient(to top, var(--accent) calc(var(--level, 0) * 100%), var(--well) 0);
+}
+
+/* The real one is invisible and on top of it */
+.fader input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.fader input::-webkit-slider-thumb {
+  height: var(--knob);
+}
+
+.off .fader {
+  opacity: 0.45;
+}
+
+/* Only shows something, such as how loud the microphone is */
+.fader.meter {
+  --at: 0;
+  transition: none;
+}
+
+.fader.meter::before, .fader.meter i {
+  width: 0.625rem;
+}
+
+.fader.meter i {
+  bottom: calc((var(--knob) - var(--groove)) / 2);
+  height: calc(var(--level, 0) * (100% - var(--knob) + var(--groove)));
+}
+
+.fader.meter.loud i {
+  background: var(--bad);
+}
+
+.value {
+  width: 100%;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  line-height: 2rem;
+  text-align: center;
+}
+
+input.value:hover {
+  background: var(--card);
+}
+
+/* One out of a couple of options */
+.list {
+  position: relative;
+  isolation: isolate;
+  width: var(--width, 12.5rem);
+  height: var(--widget);
+  overflow: hidden auto;
+}
+
+.list h3 {
+  position: sticky;
+  top: 0;
+  color: var(--muted);
+  font-weight: 400;
+  text-align: center;
+}
+
+.option {
+  display: block;
+  width: 100%;
+  height: 2.125rem;
+  margin-bottom: 0.25rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: none;
+  color: var(--text-2);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.option:has(small) {
+  height: 3.25rem;
+}
+
+.option span, .option small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.option small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.option:hover {
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text);
+}
+
+.option:focus-visible {
+  outline-offset: -2px;
+}
+
+.option[aria-checked=true] {
+  background: none;
+  color: var(--text);
+}
+
+input[type=checkbox] {
+  appearance: none;
+  flex: none;
+  width: 2.25rem;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0.1875rem;
+  border-radius: 1rem;
+  background: var(--hover);
+  cursor: pointer;
+  transition: background-color 220ms;
+}
+
+input[type=checkbox]::before {
+  content: "";
+  display: block;
+  width: 0.875rem;
+  height: 0.875rem;
+  border-radius: 50%;
+  background: var(--text);
+  transition: translate 320ms var(--ease), background-color 220ms;
+}
+
+input[type=checkbox]:hover {
+  background: var(--hover-2);
+}
+
+input[type=checkbox]:checked {
+  background: var(--accent);
+}
+
+input[type=checkbox]:checked::before {
+  translate: 1rem;
+  background: var(--on-accent);
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 2.375rem;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: var(--width, 13rem);
+  height: var(--widget);
+  padding-top: 0.25rem;
+}
+
+.small {
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: 0.8125rem;
+}
+
+.wide {
+  flex: none;
+  height: 2.5rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.small:hover, .wide:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.wide:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.wide.recording {
+  background: var(--bad);
+  color: #2b0b08;
+}
+
+.wide.recording:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bad) 85%, white);
+}
+
+.sample-name {
+  padding: 0.5rem 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The colours of the lights */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(6, 3.5rem);
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem 1rem;
+}
+
+.swatch {
+  height: 3.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--colour);
+}
+
+.swatch[aria-checked=true] {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+input[type=color] {
+  width: 3.5rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: none;
+  cursor: pointer;
+}
+
+input[type=color]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+input[type=color]::-webkit-color-swatch {
+  border: 0;
+}
+
+/* Which fader a program is on */
+.table {
+  max-height: 21.5rem;
+  overflow: auto;
+}
+
+table {
+  border-spacing: 0.25rem;
+}
+
+th {
+  height: 2.5rem;
+  min-width: 7rem;
+  padding: 0 0.75rem;
+  color: var(--muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+tbody th {
+  text-align: end;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+}
+
+.table tbody th {
+  min-width: 9rem;
+}
+
+.table th {
+  min-width: 5rem;
+}
+
+/* Every input to every output */
+.routing + .note {
+  padding: 0.5rem 0.25rem 0;
+  text-align: center;
+}
+
+.routing tbody th:not(.title) {
+  min-width: 8rem;
+  text-align: center;
+}
+
+.routing .title {
+  color: var(--text);
+  font-weight: 500;
+  letter-spacing: var(--track);
+  text-transform: uppercase;
+}
+
+.routing .rotated {
+  min-width: 0;
+  width: 1.5rem;
+  padding: 0 0.5rem;
+  text-align: center;
+}
+
+.rotated span {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+}
+
+.routing .nothing {
+  color: color-mix(in srgb, var(--muted) 55%, var(--panel));
+}
+
+.tick-mark {
+  width: 1.375rem;
+  height: 1.375rem;
+  fill: currentColor;
+}
+
+.tick-mark path {
+  fill: none;
+  stroke: var(--panel);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+tr:hover > th:not(.title), th.playing {
+  color: var(--text);
+}
+
+td {
+  padding: 0;
+}
+
+td button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: rgb(255 255 255 / 0.035);
+  color: var(--accent);
+}
+
+td button[aria-checked=true] {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+}
+
+td button:hover {
+  background: color-mix(in srgb, var(--accent) 30%, var(--panel));
+}
+
+td button:focus-visible {
+  outline-offset: -2px;
+}
+
+td button:not([aria-checked=true]) svg {
+  visibility: hidden;
+}
+
+/* ------------------------------------------------------------ The rest */
+footer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 1rem 0.5rem;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+footer i {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+footer i.good {
+  background: var(--good);
+}
+
+footer i.bad {
+  background: var(--bad);
+}
+
+footer #connected {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.muted, .profile {
+  color: var(--muted);
+}
+
+footer .profile {
+  margin-inline-start: auto;
+}
+
+.profile b {
+  color: var(--text);
+  font-weight: 400;
+}
+
+footer button {
+  min-width: 6.5rem;
+  height: 1.875rem;
+  margin-inline-start: 0.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+footer button:hover {
+  background: color-mix(in srgb, var(--accent) 85%, white);
+}
+
+footer button.saved {
+  background: var(--good);
+}
+
+dialog {
+  width: 24rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 0.6);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(1.25rem);
+}
+
+dialog form {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+dialog h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+dialog input {
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--well);
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.dialog-buttons button {
+  min-width: 7rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.dialog-buttons button:hover {
+  background: var(--hover);
+}
+
+.message {
+  position: fixed;
+  inset: auto 0 4rem;
+  width: fit-content;
+  margin-inline: auto;
+  padding: 0.75rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: #1a1d1c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,48 @@
+[package]
+name = "maksar"
+version = "0.1.0"
+edition = "2024"
+description = "A mixer for streamers which only exists on the PC"
+
+[[bin]]
+name = "Maksar"
+path = "src/main.rs"
+
+[dependencies]
+actix-web = { version = "4.11.0", default-features = false, features = ["macros"] }
+actix-ws = "0.3.0"
+anyhow = "1"
+hound = "3.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+symphonia = { version = "0.5.4", features = ["wav", "mp3", "ogg", "flac"] }
+windows-core = "0.62.2"
+
+[dependencies.windows]
+version = "0.62.2"
+features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[profile.release]
+debug = false
+lto = "thin"
+
+# The audio threads have to keep up when it's not a release build as well
+[profile.dev]
+opt-level = 2
