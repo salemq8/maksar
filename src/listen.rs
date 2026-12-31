@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use windows::Win32::Foundation::WAIT_OBJECT_0;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::BLOB;
@@ -31,22 +31,26 @@ impl IActivateAudioInterfaceCompletionHandler_Impl for Ready_Impl {
 }
 
 fn client(process: u32) -> Result<IAudioClient> {
-    let mut about = AUDIOCLIENT_ACTIVATION_PARAMS {
+    let mut about = Box::new(AUDIOCLIENT_ACTIVATION_PARAMS {
         ActivationType: AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK,
         Anonymous: AUDIOCLIENT_ACTIVATION_PARAMS_0 {
             ProcessLoopbackParams: AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS { TargetProcessId: process, ProcessLoopbackMode: PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE },
         },
-    };
-    let blob = BLOB { cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32, pBlobData: &mut about as *mut _ as *mut u8 };
-    // It would try to free what it points to
-    let variant = ManuallyDrop::new(PROPVARIANT {
-        Anonymous: PROPVARIANT_0 { Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 { vt: VT_BLOB, wReserved1: 0, wReserved2: 0, wReserved3: 0, Anonymous: PROPVARIANT_0_0_0 { blob } }) },
     });
+    let blob = BLOB { cbSize: size_of::<AUDIOCLIENT_ACTIVATION_PARAMS>() as u32, pBlobData: &mut *about as *mut _ as *mut u8 };
+    // It would try to free what it points to
+    let variant = ManuallyDrop::new(Box::new(PROPVARIANT {
+        Anonymous: PROPVARIANT_0 { Anonymous: ManuallyDrop::new(PROPVARIANT_0_0 { vt: VT_BLOB, wReserved1: 0, wReserved2: 0, wReserved3: 0, Anonymous: PROPVARIANT_0_0_0 { blob } }) },
+    }));
     let (ready, wait) = channel();
     let handler: IActivateAudioInterfaceCompletionHandler = Ready(ready).into();
     unsafe {
-        let doing = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&*variant), &handler)?;
-        wait.recv_timeout(Duration::from_secs(3)).context("Windows doesn't let us listen to this program")?;
+        let doing = ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&**variant), &handler)?;
+        if wait.recv_timeout(Duration::from_secs(3)).is_err() {
+            // Windows may still look at it later on, on a computer which is that busy
+            std::mem::forget(about);
+            bail!("Windows doesn't answer");
+        }
         let (mut result, mut found) = (windows::core::HRESULT(0), None::<IUnknown>);
         doing.GetActivateResult(&mut result, &mut found)?;
         result.ok()?;

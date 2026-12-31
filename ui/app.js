@@ -90,6 +90,7 @@ const shape = () => JSON.stringify([state.devices, state.profiles]);
 async function load() {
   const before = state && shape();
   state = await call("state");
+  $("cover").hidden = true;
   known = state.version;
   // Everything that's in use stays the same element
   if (!before) drawMixer();
@@ -648,7 +649,7 @@ const PAGES = {
     const about = chosen.about && !speakers.some(d => /cable|vb-audio|voicemeeter/i.test(d.name)) ? [`${chosen.about} That takes a virtual cable, and there's none on this PC so far.`] : [chosen.about ? `${chosen.about} Choose a cable for that, and its other end over there.` : chosen.note ?? ""];
     return row(group("Devices", [list("Inputs", choose(PORTS.filter(p => !p.speaker)), "19rem"), list("Outputs", choose(PORTS.filter(p => p.speaker)), "19rem"),
       list(chosen.name, options.map(({id, name}) => ({name, on: () => (get(port) ?? null) === id, pick: () => set({[port]: id})})), "19rem")]),
-      group("Maksar", [make("div", {className: "stack", style: "--width: 13rem"}, make("p", {className: "note"}, ...about), make("button", {className: "wide", textContent: "Close Maksar", onclick: async () => {
+      group("Maksar", [make("div", {className: "stack", style: "--width: 13rem"}, versions(), make("p", {className: "note"}, ...about), make("button", {className: "wide", textContent: "Close Maksar", onclick: async () => {
         if (!await ask("Close Maksar?", {text: "Other programs don't hear you anymore, and get their own volume back.", ok: "Close"})) return;
         await call("quit", {});
         document.body.replaceChildren(make("p", {className: "empty", textContent: "Maksar is closed."}));
@@ -701,7 +702,7 @@ const FILES = {
     });
     remove.refresh = () => remove.disabled = !current();
     return [state.profiles.length ? glide(make("div", {className: "file-list"}, ...state.profiles.map(name => entry(name, () => current() === name, () => profile("load", name)))), ".on")
-      : make("div", {className: "file-list"}, make("p", {className: "empty", textContent: "A profile remembers the voice, the faders, the routing and the lights. The gate and the isolation stay as they are."})),
+      : make("div", {className: "file-list"}, make("p", {className: "empty", textContent: "A profile remembers the voice, the faders, the routing and the lights. The gate and the isolation stay as they are, only the one called Isolation changes them."})),
       make("div", {className: "actions"}, action("save", "Save the profile", save), action("create", "A new profile", () => named("new", "New profile")), action("copy", "Copy the profile", () => named("save", "Copy as")), remove)];
   },
   Samples: () => {
@@ -764,6 +765,34 @@ function update() {
   document.querySelectorAll(".file-list").forEach(element => element.glide?.());
   $("profile").replaceChildren(...(state.settings.profile ? ["Profile ", make("b", {textContent: state.settings.profile})] : []));
   highlight();
+  showUpdate();
+}
+
+/** A newer version is shown on every page, the rest of it is on the System page */
+function showUpdate() {
+  const {status, newest} = state.update;
+  $("update").hidden = !["there", "loading"].includes(status);
+  $("update").textContent = status === "loading" ? "Updating…" : `Update to ${newest?.version}`;
+  $("update").disabled = status === "loading";
+}
+$("update").onclick = () => install();
+
+async function install() {
+  const {version, notes} = state.update.newest;
+  if (await ask(`Update to ${version}?`, {text: [...notes, "Your settings stay. The sound is gone for a few seconds."].join("\n"), ok: "Update"})) await call("update", {action: "install"});
+}
+
+function versions() {
+  const text = make("p", {className: "note"}), button = make("button", {className: "wide"});
+  const element = make("div", {className: "versions"}, text, button);
+  element.refresh = () => {
+    const {status, newest, problem} = state.update;
+    text.textContent = `Version ${state.program}. ` + ({looking: "Looking for a newer one…", newest: "It's the newest one.", there: `Version ${newest?.version} is there.`, loading: `Getting version ${newest?.version}…`, problem: `That didn't work: ${problem}.`}[status] ?? "");
+    button.textContent = status === "there" ? `Update to ${newest.version}` : "Check for updates";
+    button.disabled = status === "looking" || status === "loading";
+    button.onclick = status === "there" ? install : () => call("update", {action: "look"});
+  };
+  return element;
 }
 
 function showStates() {
@@ -797,6 +826,13 @@ function connect() {
   };
   // It might have been replaced by a newer one, which has a page of its own
   socket.onopen = () => { if (lost) location.reload(); };
-  socket.onclose = () => { lost = true; setTimeout(connect, 1000); };
+  socket.onclose = () => {
+    lost = true;
+    if ($("cover")) {
+      $("cover").textContent = state?.update.status === "loading" ? "Updating…" : "Maksar isn't running anymore.\nOpen Maksar.exe again, and this window comes back by itself.";
+      $("cover").hidden = false;
+    }
+    setTimeout(connect, 1000);
+  };
 }
 connect();

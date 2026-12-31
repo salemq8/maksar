@@ -55,6 +55,8 @@ pub struct Settings {
     pub light: String,
     /// The profile these came from
     pub profile: Option<String>,
+    /// How many of the profiles which come with it have been put into the folder, so a deleted one doesn't come back
+    pub given: usize,
 }
 
 /// These are the IDs Windows uses. The microphone and the headphones follow what's set in Windows if there isn't any, and
@@ -230,6 +232,7 @@ impl Default for Settings {
             cough_toggle: false,
             light: "#2fd3dc".into(),
             profile: None,
+            given: 0,
         }
     }
 }

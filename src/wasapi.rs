@@ -118,12 +118,17 @@ pub fn open(kind: Kind, id: Option<String>, mut callback: impl Callback) -> Stre
     let thread = spawn(move || {
         start_com();
         hurry();
+        let mut told = String::new();
         while !stopping.load(Relaxed) {
             let result = run(kind, id.as_deref(), &mut callback, &stopping, &shown);
             let mut state = shown.lock().unwrap();
             state.running = false;
             state.problem = result.err().map(|e| e.to_string());
+            let problem = state.problem.clone().unwrap_or_default();
             drop(state);
+            // It's tried again every second
+            if problem != told && !problem.is_empty() { crate::log::note(format!("{kind:?}: {problem}")) }
+            told = problem;
             for _ in 0..10 {
                 if !stopping.load(Relaxed) { sleep(Duration::from_millis(100)) }
             }
@@ -180,6 +185,7 @@ fn run(kind: Kind, id: Option<&str>, callback: &mut impl Callback, stop: &Atomic
         let event = Event(CreateEventW(None, false, false, None)?);
         client.SetEventHandle(event.0)?;
         let own_name = name.clone();
+        crate::log::note(format!("{kind:?}: {name}, {rate} Hz, {channels} channels, every {period:.1} ms"));
         *shown.lock().unwrap() = State { running: true, name, rate, period, problem: None };
         let mut frames = vec![[0f32; 2]; client.GetBufferSize()? as usize];
         let mut checked = Instant::now();

@@ -36,7 +36,8 @@
 - **البرامج:** تحط كل برنامج على قناة Chat أو Game أو Music أو System، وتتحكم بمستواه بروحه.
 - **Routing:** جدول 8 مداخل × 5 مخارج، تختار منه كل صوت وين يروح.
 - **الأصوات (Sampler):** فيه 12 زر، تحط عليها ملفاتك أو تسجّل عليها على طول.
-- **البروفايلات:** احفظ إعداداتك وبدّل بينها.
+- **البروفايلات:** احفظ إعداداتك وبدّل بينها. ومعاها بروفايل جاهز اسمه **Isolation** يشيل صوت المروحة والمكيف والضجة، وما يغيّر باقي إعداداتك.
+- **زر تحديث:** إذا نزلت نسخة جديدة يطلع لك زر أخضر تحت، ويحدّث البرنامج بروحه وإعداداتك تبقى.
 
 <img src="docs/routing.jpg" width="820" alt="صفحة Routing: جدول المداخل والمخارج">
 
@@ -46,6 +47,12 @@
 <td><img src="docs/effects.jpg" alt="صفحة Effects: مؤثرات الصوت"></td>
 </tr>
 </table>
+
+## إذا صارت مشكلة
+
+البرنامج يكتب اللي صار بملف `log.txt` داخل مجلد `data` اللي جنبه. افتح المجلد من أيقونة الملف فوق بصفحة البرنامج، وارسل الملف مع وصف المشكلة. فيه أسماء أجهزة الصوت عندك، وما فيه أي صوت.
+
+> نسخة 0.1.0 ما فيها زر تحديث، فحمّل النسخة الجديدة من الزر فوق مرة وحدة بس، وانسخ مجلد `data` القديم جنب البرنامج الجديد عشان تبقى إعداداتك.
 
 ## الربط مع Discord وOBS
 
@@ -74,8 +81,9 @@ cargo build --release
 ```
 
 - `cargo test` checks the sound processing, the settings and the server.
-- `Maksar.exe --no-sound --port 14702 --data <folder>` opens only the interface, without any device. `node tools/ui_test.mjs http://localhost:14702/` uses it like a person would.
-- `py -3 tools/release.py` builds and packs what's on the releases page.
+- `Maksar.exe --no-sound --port 14702 --data <folder>` opens only the interface, without any device. `node tools/ui_test.mjs http://127.0.0.1:14702/` uses it like a person would.
+- `py -3 tools/release.py` builds and packs what's on the releases page. All three files belong to a release, the update button needs two of them.
+- `node tools/update_test.mjs` tries out the update button with a pretend GitHub.
 
 ## Notices
 

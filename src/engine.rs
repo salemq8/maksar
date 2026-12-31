@@ -206,7 +206,7 @@ impl Ear {
                 lift.run(frames, down.load(Relaxed));
                 to.write(frames);
             });
-            if let Err(e) = result { eprintln!("Can't listen to {process}: {e}") }
+            if let Err(e) = result { crate::log::note(format!("Can't listen to {process}: {e}")) }
             *problem.lock().unwrap() = Some(Instant::now());
         });
         Self { tap, hidden, stop, failed }

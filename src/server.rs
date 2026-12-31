@@ -21,7 +21,17 @@ use crate::engine::Engine;
 use crate::samples::Sound;
 use crate::sessions::Sessions;
 use crate::settings::{CHANNELS, CHAT_MIC, EQ_FREQUENCIES, HEADPHONES, LINE_OUT, PADS, STREAM_MIX, Settings};
+use crate::update;
 use crate::wasapi::{Device, Kind, list};
+
+/// The profiles which come with it. This one is only about what's around the voice, and leaves everything else as it is. It
+/// was the best one of those that were measured with a fan, an air conditioner and a keyboard behind a voice.
+const GIVEN: [(&str, &str); 1] = [("Isolation", r#"{
+  "microphone": true,
+  "isolation": {"enabled": true, "amount": 0.9},
+  "gate": {"enabled": true, "threshold": -52.0, "attack": 2.0, "release": 250.0, "range": 30.0},
+  "mic": {"low_cut": true}
+}"#)];
 
 const PAGE: &str = include_str!("../ui/index.html");
 const STYLE: &str = include_str!("../ui/style.css");
@@ -42,10 +52,13 @@ pub struct Maksar {
     recording: Mutex<Option<(usize, Arc<AtomicBool>)>>,
     /// The last thing to tell on every page, and how many there have been
     notice: Mutex<(u32, String)>,
+    /// Where new versions are, and what's known about the newest one
+    place: String,
+    update: Mutex<update::State>,
 }
 
 impl Maksar {
-    pub fn new(folder: PathBuf, touch: bool) -> Result<Arc<Self>> {
+    pub fn new(folder: PathBuf, touch: bool, place: String) -> Result<Arc<Self>> {
         for part in ["profiles", "sounds"] {
             std::fs::create_dir_all(folder.join(part))?;
         }
@@ -55,7 +68,7 @@ impl Maksar {
                 Ok(settings) => settings.clean(),
                 Err(e) => {
                     // It's kept, somebody may want to have a look at it
-                    eprintln!("The settings can't be read: {e}");
+                    crate::log::note(format!("The settings can't be read: {e}"));
                     _ = std::fs::rename(&file, folder.join("settings.broken.json"));
                     Settings::default()
                 }
@@ -67,7 +80,7 @@ impl Maksar {
             let fallback = Arc::new(Settings::default());
             Self {
                 engine: Engine::new(settings), version: AtomicU64::new(1), unsaved: AtomicBool::new(false),
-                changing: Mutex::default(), levels: RwLock::new(Value::Null), quit: Notify::new(), devices: Mutex::default(), recording: Mutex::default(), notice: Mutex::default(),
+                changing: Mutex::default(), levels: RwLock::new(Value::Null), quit: Notify::new(), devices: Mutex::default(), recording: Mutex::default(), notice: Mutex::default(), place, update: Mutex::default(),
                 sessions: Sessions::start(
                     touch.then(|| folder.join("volumes.json")), move || me.upgrade().map_or_else(|| fallback.clone(), |m| m.engine.settings()),
                     move |programs| if let Some(m) = other.upgrade() { m.engine.programs(programs) },
@@ -77,12 +90,64 @@ impl Maksar {
         }))
     }
 
+    pub fn give_profiles(&self) -> Result<()> {
+        let given = self.engine.settings().given;
+        for (name, text) in GIVEN.iter().skip(given) {
+            let path = self.profile(name)?;
+            if !path.exists() { std::fs::write(path, text)? }
+        }
+        if given < GIVEN.len() { self.change(|s| Ok(Settings { given: GIVEN.len(), ..s.clone() }))?; }
+        Ok(())
+    }
+
+    fn set_update(&self, change: impl FnOnce(&mut update::State)) {
+        change(&mut self.update.lock().unwrap());
+        self.version.fetch_add(1, Relaxed);
+    }
+
+    /// Doesn't say anything if there's no internet, unless somebody has asked for it
+    fn look_now(&self, asked: bool) {
+        self.set_update(|u| (u.status, u.problem) = ("looking", String::new()));
+        let found = update::look(&self.place);
+        self.set_update(|u| match found {
+            Ok(newest) => {
+                u.status = if update::is_newer(&newest.version, update::VERSION) { "there" } else { "newest" };
+                u.newest = Some(newest);
+            }
+            Err(e) => {
+                crate::log::note(format!("Can't look for a new version: {e:#}"));
+                (u.status, u.problem) = if asked { ("problem", format!("{e:#}")) } else { ("", String::new()) };
+            }
+        });
+    }
+
+    pub fn look_for_update(self: Arc<Self>) {
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(3));
+            if self.update.lock().unwrap().status.is_empty() { self.look_now(false) }
+        });
+    }
+
+    fn install_update(&self) {
+        let Some(newest) = self.update.lock().unwrap().newest.clone() else { return };
+        self.set_update(|u| (u.status, u.problem) = ("loading", String::new()));
+        crate::log::note(format!("Gets version {}", newest.version));
+        _ = self.save();
+        match update::install(&self.place, &newest) {
+            Ok(()) => self.quit.notify_one(),
+            Err(e) => {
+                crate::log::note(format!("It can't be updated: {e:#}"));
+                self.set_update(|u| (u.status, u.problem) = ("problem", format!("{e:#}")));
+            }
+        }
+    }
+
     pub fn load_pads(&self) {
         for (i, pad) in self.engine.settings().pads.iter().enumerate() {
             let Some(file) = &pad.file else { continue };
             match Sound::load(&self.folder.join("sounds").join(file)) {
                 Ok(sound) => self.engine.load_pad(i, Some(sound)),
-                Err(e) => eprintln!("Pad {}: {e}", i + 1),
+                Err(e) => crate::log::note(format!("Pad {}: {e}", i + 1)),
             }
         }
     }
@@ -123,6 +188,7 @@ impl Maksar {
         json!({
             "settings": *self.engine.settings(), "channels": CHANNELS, "frequencies": EQ_FREQUENCIES, "profiles": self.profiles(),
             "devices": {"microphones": devices.0, "speakers": devices.1}, "version": self.version.load(Relaxed),
+            "program": update::VERSION, "update": *self.update.lock().unwrap(),
         })
     }
 
@@ -213,6 +279,8 @@ fn answer(result: Result<()>) -> HttpResponse {
 }
 
 async fn state(maksar: App_) -> impl Responder {
+    static FIRST: std::sync::Once = std::sync::Once::new();
+    FIRST.call_once(|| crate::log::note(format!("The window is there after {} ms", crate::log::since_start())));
     HttpResponse::Ok().json(maksar.state())
 }
 
@@ -285,13 +353,20 @@ struct Profile {
 }
 
 /// Everything a profile remembers. It's about the voice and the table: the devices belong to the computer, and how the
-/// microphone is set up stays the same with each of them. So does whether it's on, and whether you hear yourself.
+/// microphone is set up stays the same with each of them, unless a profile is about that. So does whether it's on, and
+/// whether you hear yourself.
 fn sound_of(mut all: Value) -> Value {
-    for path in ["devices", "pads", "profile", "isolation", "gate", "mic/gain", "mic/muted", "mic/low_cut", "routing/headphones/mic"] {
-        let (parent, name) = path.rsplit_once('/').map_or((String::new(), path), |(p, n)| (format!("/{p}"), n));
+    let kept: &[&str] = if about_microphone(&all) { &[] } else { &["isolation", "gate", "mic/low_cut"] };
+    for path in ["devices", "pads", "profile", "given", "mic/gain", "mic/muted", "routing/headphones/mic"].iter().chain(kept) {
+        let (parent, name) = path.rsplit_once('/').map_or((String::new(), *path), |(p, n)| (format!("/{p}"), n));
         if let Some(Value::Object(object)) = all.pointer_mut(&parent) { object.remove(name); }
     }
     all
+}
+
+/// Whether a profile sets the isolation and the gate as well
+fn about_microphone(profile: &Value) -> bool {
+    profile.get("microphone") == Some(&Value::Bool(true))
 }
 
 /// What isn't in an old profile stays as it is
@@ -311,6 +386,14 @@ fn with_sound(now: &Settings, profile: Value) -> Result<Settings> {
 async fn profile(maksar: App_, request: Json<Profile>) -> impl Responder {
     let act = || -> Result<()> {
         let path = maksar.profile(&request.name)?;
+        // One that's about the microphone stays like that, and so does a copy of it
+        let text_of = |s: &Settings| -> Result<Value> {
+            let from = if path.exists() { Some(path.clone()) } else { s.profile.as_ref().and_then(|p| maksar.profile(p).ok()) };
+            let before: Option<Value> = from.and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok());
+            let mut all = serde_json::to_value(s)?;
+            if before.is_some_and(|b| about_microphone(&b)) { all["microphone"] = true.into() }
+            Ok(sound_of(all))
+        };
         // The profile which is on now has this name
         let used = |name: Option<String>| maksar.change(|s| Ok(Settings { profile: name, ..s.clone() })).map(|_| ());
         match request.action.as_str() {
@@ -321,7 +404,7 @@ async fn profile(maksar: App_, request: Json<Profile>) -> impl Responder {
                 used(Some(request.name.clone()))?;
             }
             "save" => {
-                write(&path, &sound_of(serde_json::to_value(&*maksar.engine.settings())?))?;
+                write(&path, &text_of(&maksar.engine.settings())?)?;
                 used(Some(request.name.clone()))?;
             }
             "load" => {
@@ -339,6 +422,22 @@ async fn profile(maksar: App_, request: Json<Profile>) -> impl Responder {
         Ok(())
     };
     answer(act())
+}
+
+#[derive(Deserialize)]
+struct Update {
+    action: String,
+}
+
+async fn update_(maksar: App_, request: Json<Update>) -> impl Responder {
+    let maksar = maksar.into_inner();
+    if ["looking", "loading"].contains(&maksar.update.lock().unwrap().status) { return answer(Ok(())) }
+    match request.action.as_str() {
+        "look" => _ = std::thread::spawn(move || maksar.look_now(true)),
+        "install" => _ = std::thread::spawn(move || maksar.install_update()),
+        _ => return answer(Err(anyhow!("Nobody knows how to do that"))),
+    }
+    answer(Ok(()))
 }
 
 async fn quit(maksar: App_) -> impl Responder {
@@ -377,7 +476,16 @@ async fn guard(request: ServiceRequest, next: Next<impl MessageBody>) -> Result<
     next.call(request).await
 }
 
-pub fn run(maksar: Arc<Maksar>, port: u16, ready: impl FnOnce()) -> std::io::Result<()> {
+/// All of it at once, so there's never a window with only half of it
+fn whole_page() -> &'static str {
+    static WHOLE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    WHOLE.get_or_init(|| {
+        PAGE.replace(r#"<link rel="stylesheet" href="style.css">"#, &format!("<style>\n{STYLE}</style>"))
+            .replace(r#"<script src="app.js" type="module"></script>"#, &format!("<script type=\"module\">\n{SCRIPT}</script>"))
+    })
+}
+
+pub fn run(maksar: Arc<Maksar>, listener: std::net::TcpListener, ready: impl FnOnce()) -> std::io::Result<()> {
     let page = |kind: &'static str, text: &'static str| {
         web::get().to(move || async move { HttpResponse::Ok().content_type(kind).insert_header((header::CACHE_CONTROL, "no-cache")).body(text) })
     };
@@ -385,22 +493,22 @@ pub fn run(maksar: Arc<Maksar>, port: u16, ready: impl FnOnce()) -> std::io::Res
         let app = Data::from(maksar.clone());
         let server = HttpServer::new(move || {
             App::new().app_data(app.clone()).app_data(web::PayloadConfig::new(80 << 20)).wrap(from_fn(guard))
-                .route("/", page("text/html; charset=utf-8", PAGE)).route("/style.css", page("text/css; charset=utf-8", STYLE))
-                .route("/app.js", page("text/javascript; charset=utf-8", SCRIPT))
+                .route("/", page("text/html; charset=utf-8", whole_page()))
                 .route("/api/state", web::get().to(state)).route("/api/set", web::post().to(set)).route("/api/press", web::post().to(press))
                 .route("/api/upload", web::post().to(upload)).route("/api/profile", web::post().to(profile))
-                .route("/api/quit", web::post().to(quit)).route("/api/live", web::get().to(live))
-        }).workers(2).shutdown_timeout(1).bind(("127.0.0.1", port))?;
+                .route("/api/quit", web::post().to(quit)).route("/api/update", web::post().to(update_)).route("/api/live", web::get().to(live))
+        }).workers(2).shutdown_timeout(1).listen(listener)?;
         ready();
 
         let looking = maksar.clone();
         std::thread::spawn(move || {
             crate::wasapi::start_com();
             for round in 0u64.. {
-                if round % 75 == 0 { looking.find_devices() }
                 // Moving a fader makes hundreds of changes
-                if round % 50 == 0 && let Err(e) = looking.save() { eprintln!("The settings can't be saved: {e}") }
+                if round % 50 == 0 && let Err(e) = looking.save() { crate::log::note(format!("The settings can't be saved: {e}")) }
                 looking.measure();
+                // The window doesn't have to wait for these, a driver may take its time
+                if round % 75 == 0 { looking.find_devices() }
                 std::thread::sleep(Duration::from_millis(40));
             }
         });
@@ -421,6 +529,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_page_is_in_one_piece() {
+        assert!(whole_page().contains(STYLE) && whole_page().contains(SCRIPT));
+        assert!(!whole_page().contains("style.css\"") && !whole_page().contains("src=\"app.js"));
+        assert!(!SCRIPT.contains("</script") && !STYLE.contains("</style"));
+    }
+
+    #[test]
     fn a_profile_leaves_the_microphone_alone() {
         let mut now = Settings::default();
         (now.gate.threshold, now.isolation.enabled, now.mic.muted, now.mic.gain) = (-33.0, true, true, 12.0);
@@ -437,6 +552,23 @@ mod tests {
         assert!(with_sound(&now, profile).unwrap().routing.stream_mix.music);
         assert_eq!((s.gate, s.isolation, s.mic.muted, s.mic.gain), (now.gate, now.isolation, true, 12.0));
         assert_eq!((s.voice.pitch, s.mic.de_esser), (-3.0, 0.5));
+    }
+
+    #[test]
+    fn the_isolation_profile_only_changes_the_microphone() {
+        let mut now = Settings::default();
+        (now.voice.enabled, now.voice.pitch, now.mic.gain, now.mic.low_cut, now.gate.enabled, now.given) = (true, -12.0, 6.0, false, false, 1);
+        let given: Value = serde_json::from_str(GIVEN[0].1).unwrap();
+        let s = with_sound(&now, given.clone()).unwrap();
+        assert_eq!((s.isolation.enabled, s.isolation.amount, s.gate.enabled, s.gate.threshold, s.mic.low_cut), (true, 0.9, true, -52.0, true));
+        let mut same = s.clone();
+        (same.isolation, same.gate, same.mic.low_cut) = (now.isolation.clone(), now.gate.clone(), false);
+        assert_eq!(same, now);
+        // It's still about the microphone after it has been saved with something else in it
+        let mut all = serde_json::to_value(&s).unwrap();
+        all["microphone"] = true.into();
+        assert!(sound_of(all.clone()).get("gate").is_some() && sound_of(all).get("given").is_none());
+        assert!(sound_of(serde_json::to_value(&s).unwrap()).get("gate").is_none());
     }
 
     #[test]

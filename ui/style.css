@@ -846,6 +846,12 @@ input[type=checkbox]:checked::before {
   background: var(--raised);
 }
 
+.versions {
+  display: grid;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
 .small:hover, .wide:hover:not(:disabled) {
   background: var(--hover);
 }
@@ -1107,6 +1113,15 @@ footer button {
   font-weight: 600;
 }
 
+footer #update {
+  padding-inline: 0.875rem;
+  background: var(--good);
+}
+
+footer #update:hover {
+  background: color-mix(in srgb, var(--good) 85%, white);
+}
+
 footer button:hover {
   background: color-mix(in srgb, var(--accent) 85%, white);
 }
@@ -1165,6 +1180,29 @@ dialog input {
 
 .dialog-buttons button:hover {
   background: var(--hover);
+}
+
+/* There's nothing to use without the program behind it */
+.cover {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  padding: 2rem;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  color: var(--text-2);
+  font-size: 1rem;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.cover[hidden] {
+  display: none;
+}
+
+#dialog-text {
+  white-space: pre-line;
 }
 
 .message {

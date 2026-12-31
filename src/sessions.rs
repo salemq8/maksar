@@ -173,7 +173,7 @@ impl Changed {
         if let Some(level) = self.originals.get(name) { return *level }
         self.originals.insert(name.to_string(), now);
         if let Err(e) = serde_json::to_string(&self.originals).map_err(Into::into).and_then(|t| std::fs::write(&self.file, t)) {
-            eprintln!("The old volumes can't be saved: {e}");
+            crate::log::note(format!("The old volumes can't be saved: {e}"));
         }
         now
     }

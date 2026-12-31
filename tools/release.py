@@ -1,9 +1,16 @@
 # py -3 tools/release.py [--no-build]
-# Builds the program for other people and packs it: target/publish/Maksar_Windows.zip
+# Builds the program for other people and packs it, into target/publish/upload. All three files belong to a release:
+#  - Maksar_Windows.zip is what people download
+#  - Maksar.exe and update.json are what the update button gets
 #  - it runs without the Visual C++ runtime being installed
 #  - no folder names of this PC are left inside of it
 #  - the licences of the libraries inside of it come along
-import json, os, pathlib, re, subprocess, sys, zipfile
+import hashlib, json, os, pathlib, re, shutil, subprocess, sys, zipfile
+
+# What the program says before it updates itself to this version, a couple of short lines
+NOTES = {
+    "0.1.1": ["The window opens in one piece.", "An update button, on the System page.", "A profile called Isolation, for the noise around your voice.", "If something goes wrong, the reason is in data/log.txt."],
+}
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "target" / "publish"
@@ -57,13 +64,21 @@ def licences():
 
 def pack():
     text, count = licences()
-    target = OUT / "Maksar_Windows.zip"
+    upload = OUT / "upload"
+    shutil.rmtree(upload, ignore_errors=True)
+    upload.mkdir()
+    version = subprocess.run([EXE, "--version"], check=True, capture_output=True, text=True).stdout.strip()
+    assert f'version = "{version}"' in (ROOT / "Cargo.toml").read_text("utf-8"), f"this is a build of {version}"
+    shutil.copy(EXE, upload / "Maksar.exe")
+    about = {"version": version, "file": "Maksar.exe", "sha256": hashlib.sha256(EXE.read_bytes()).hexdigest(), "notes": NOTES[version]}
+    (upload / "update.json").write_text(json.dumps(about, indent=2), "utf-8")
+    target = upload / "Maksar_Windows.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(EXE, "Maksar/Maksar.exe")
         z.write(ROOT / "NOTICE.md", "Maksar/NOTICE.md")
         z.writestr("Maksar/LICENSES.txt", text)
         z.writestr("Maksar/README.txt", (ROOT / "tools" / "readme.txt").read_text("utf-8").replace("\n", "\r\n").encode("utf-8-sig"))
-    print(f"{target}: {target.stat().st_size / 1e6:.1f} MB, with the licences of {count} libraries")
+    print(f"{version}, {target}: {target.stat().st_size / 1e6:.1f} MB, with the licences of {count} libraries")
 
 
 if __name__ == "__main__":

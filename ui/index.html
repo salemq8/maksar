@@ -26,6 +26,7 @@
     <footer>
       <i id="light"></i><span id="connected"></span><span class="muted" id="delay"></span>
       <span class="profile" id="profile"></span>
+      <button id="update" hidden></button>
       <button id="save">Save</button>
     </footer>
   </div>
@@ -38,6 +39,7 @@
       <div class="dialog-buttons"><button value="ok" id="dialog-ok">OK</button><button value="cancel" formnovalidate>Cancel</button></div>
     </form>
   </dialog>
+  <p class="cover" id="cover" role="status">Starting…</p>
   <p class="message" id="message" role="status" hidden></p>
   <input type="file" id="file" accept=".wav,.mp3,.ogg,.flac" hidden>
   <script src="app.js" type="module"></script>

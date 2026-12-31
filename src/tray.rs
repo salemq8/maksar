@@ -88,7 +88,8 @@ extern "system" fn happened(window: HWND, message: u32, w: WPARAM, l: LPARAM) ->
     LRESULT(0)
 }
 
-pub struct Tray(isize);
+/// Explorer may take its time, and nothing has to wait for the icon
+pub struct Tray(std::sync::mpsc::Receiver<isize>);
 
 impl Tray {
     pub fn show(handler: impl Fn(Event) + Send + Sync + 'static) -> Self {
@@ -111,14 +112,15 @@ impl Tray {
                 DispatchMessageW(&message);
             }
         });
-        Self(receive.recv().unwrap_or(0))
+        Self(receive)
     }
 }
 
 impl Drop for Tray {
     fn drop(&mut self) {
         // The icon would stay there until somebody moves the mouse over it
-        let data = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: HWND(self.0 as _), uID: 1, ..Default::default() };
+        let window = self.0.recv_timeout(std::time::Duration::from_millis(200)).unwrap_or(0);
+        let data = NOTIFYICONDATAW { cbSize: size_of::<NOTIFYICONDATAW>() as u32, hWnd: HWND(window as _), uID: 1, ..Default::default() };
         unsafe { _ = Shell_NotifyIconW(NIM_DELETE, &data) }
     }
 }
